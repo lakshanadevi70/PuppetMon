@@ -1,0 +1,74 @@
+
+PuppetMon - January Contributor Report
+GitHub: lakshanadevi70
+Repository: https://github.com/opencodeiiita/PuppetMon
+
+========================================
+1. IMPLEMENTED SO FAR (MERGED)
+========================================
+
+PR #175 - Add Lakshana Devi to contributors
+Status: MERGED on December 27, 2026
+Link: https://github.com/opencodeiiita/PuppetMon/pull/175
+
+Completed contributions:
+
+- Added my GitHub username (@lakshanadevi70) to CONTRIBUTORS.md.
+- Added my favourite Pokemon, Eevee, to the contributor list.
+- Added a Pokemon Blue stream-effect proposal at:
+  roms/sameboy/pokemon-blue.txt
+
+The Pokemon Blue proposal introduces ideas for
+viewer-interactive effects that could be used during
+a Pokemon Blue gameplay stream.
+
+These changes were merged into the upstream main branch
+through PR #175.
+
+========================================
+2. IN PROGRESS / NOT YET MERGED
+========================================
+
+- Exploring Game Boy emulator internals and the SameBoy
+  codebase.
+- Learning how emulator memory callbacks and input handling
+  work.
+- Exploring additional documentation and contribution
+  opportunities.
+
+These activities should not be considered merged features.
+
+========================================
+3. JANUARY SUGGESTIONS (PROPOSED)
+========================================
+
+1. Improve Pokemon Blue stream-effect proposals
+   Expand the proposal with clear viewer actions, expected
+   gameplay effects, cooldowns, and safety restrictions.
+
+2. Document Game Boy emulator architecture
+   Explain the emulator initialization flow, memory access,
+   callbacks, and input handling to help new contributors.
+
+3. Improve emulator input handling
+   Explore reliable keyboard/controller input handling and
+   prevent conflicting or repeated inputs.
+
+4. Add emulator testing
+   Create tests for memory callbacks, input events, and
+   emulator initialization to improve reliability.
+
+5. Improve error handling and developer documentation
+   Document common setup issues, ROM loading failures,
+   and emulator initialization errors.
+
+========================================
+4. JANUARY PRIORITY
+========================================
+
+My main January priority is to understand the SameBoy
+emulator integration and contribute practical improvements
+to Game Boy gameplay interactions, testing, and documentation.
+
+All January suggestions above are proposed tasks and are
+not claimed as completed features.
