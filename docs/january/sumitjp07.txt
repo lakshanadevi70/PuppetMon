@@ -1,0 +1,13 @@
+January contribution plan for sumitjp07
+
+What has already been implemented
+
+PuppetMon has a React and Vite frontend (apps/web), a Fastify + Redis + WebSocket server (apps/server), YAML effect packs (packages/effects), and SameBoy v1.0.5 compiled to WebAssembly with Emscripten (packages/sameboy and packages/sameboy-wasm). Merged frontend work covers ROM loading, keyboard controls, IndexedDB battery/save-state persistence, YAML effect pack loading with SHA-256 ROM matching, and frame-boundary effect scheduling.
+
+What is proposed or yet to be implemented
+
+Open issue #185 proposes chat:send, poll:create, poll:vote, and allowlisted action:request events with room-membership validation and atomic Redis rate limits and cooldowns. Frontend lobby, chat, and crowd-voting UI flows are not merged yet.
+
+What I intend to contribute in January
+
+Start with small frontend tests, documentation updates, and UI helpers around ROM/effect pack handling, then help test and connect room, chat, and voting flows once backend #185 lands.
