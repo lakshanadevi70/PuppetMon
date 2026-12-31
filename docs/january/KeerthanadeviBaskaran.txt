@@ -1,0 +1,108 @@
+# January Contribution Plan — Keerthanadevi Baskaran
+
+## 1. Implemented So Far
+
+The following contributions have been completed and merged into PuppetMon:
+
+### 1.1 Contributor Profile
+- **PR:** https://github.com/opencodeiiita/PuppetMon/pull/157
+- **Related issue:** #1
+- Added my contributor information to the project's contributor list.
+- Favorite Pokémon: Pikachu.
+
+### 1.2 Q*bert Game Boy Crowd Control Effects
+- **PR:** https://github.com/opencodeiiita/PuppetMon/pull/177
+- **Related issue:** #17
+- **File:** `roms/sameboy/qbert.txt`
+- Documented four proposed Crowd Control effects for Q*bert on Game Boy:
+  - Enemy Time-Out
+  - Coily's Rush
+  - Control Flip
+  - Extra Life
+- Included viewer triggers, in-game behavior, conditions and cooldown details, along with supporting screenshots.
+
+### 1.3 Game Boy Architecture and SameBoy Internals
+- **PR:** https://github.com/opencodeiiita/PuppetMon/pull/180
+- **Related issue:** #54
+- **File:** `docs/gameboy/KeerthanadeviBaskaran.md`
+- Documented the Game Boy architecture and the relevant SameBoy implementation.
+- Covered the memory map, system bus, SM83 CPU, interrupts, timing, PPU, APU and joypad.
+- Used the pinned SameBoy v1.0.5 source as the technical reference.
+
+These contributions cover contributor documentation, game-specific Crowd Control ideas and technical documentation of the Game Boy emulator architecture.
+
+## 2. Suggestions for January
+
+Based on the existing project structure and implementation, I suggest the following improvements for January.
+
+### 2.1 Connect Multiplayer Rooms to the Frontend
+
+The server already supports room creation, joining and leaving through REST endpoints and WebSocket events. However, the current frontend entry point focuses on loading a local ROM and launching the GameScreen.
+
+**Suggested improvements:**
+- Add host and viewer room creation/joining flows.
+- Connect the frontend to the existing WebSocket server.
+- Display room codes and current participant information.
+- Keep room membership synchronized between the frontend and backend.
+
+**Why it matters:** This would connect the existing multiplayer backend with the actual emulator experience and make the project's multiplayer workflow more accessible.
+
+### 2.2 Improve Disconnect and Reconnection Handling
+
+The server currently removes disconnected WebSocket connections from its in-memory socket maps. However, the corresponding room membership is not automatically removed from Redis when a socket disconnects unexpectedly.
+
+**Suggested improvements:**
+- Define clear behavior for unexpected host and viewer disconnections.
+- Support viewers reconnecting to an existing room.
+- Prevent duplicate memberships during reconnection.
+- Notify other participants when someone disconnects or reconnects.
+- Add tests for disconnect and reconnection scenarios.
+
+**Why it matters:** More reliable connection handling would prevent confusing room states and improve the experience when users temporarily lose their network connection.
+
+### 2.3 Integrate Viewer-Triggered Crowd Control Effects
+
+The GameScreen already supports compatible effect packs and local effect activation. The next step could be connecting these capabilities to multiplayer room interactions.
+
+**Suggested improvements:**
+- Allow viewers to request supported effects.
+- Validate effect requests on the server.
+- Add host controls for approving or rejecting requests.
+- Enforce cooldowns and prevent invalid or repeated requests.
+- Communicate effect activation status to room participants.
+
+**Why it matters:** This would help turn the existing effect system into an interactive Crowd Control experience rather than limiting activation to the local game interface.
+
+### 2.4 Improve Effect Pack Discovery and Management
+
+The frontend currently loads bundled YAML effect packs and matches them against ROM SHA-256 hashes.
+
+**Suggested improvements:**
+- Provide a clearer interface for viewing available effect packs.
+- Explain why a ROM does not have a compatible pack.
+- Display supported effects and their cooldowns before gameplay.
+- Improve validation feedback for incorrectly configured effect packs.
+- Consider a maintainable approach for adding new game-specific packs.
+
+**Why it matters:** Better discovery and validation would make it easier for contributors to add effect packs and for users to understand which effects are available for their games.
+
+### 2.5 Expand Automated Multiplayer and Integration Testing
+
+The existing server tests cover room creation, joining, leaving, Redis persistence, room expiry and basic WebSocket broadcasts.
+
+**Suggested improvements:**
+- Test unexpected WebSocket disconnections.
+- Test host and viewer reconnection behavior.
+- Test multiple viewers joining and leaving the same room.
+- Test invalid and unauthorized effect requests.
+- Add end-to-end tests covering room creation, ROM loading and effect activation.
+
+**Why it matters:** Broader integration coverage would help catch problems between the frontend, backend, Redis and effect runtime before new features are merged.
+
+## 3. January Focus
+
+My proposed focus for January is to help make PuppetMon more connected and reliable by building on the existing emulator, room-management and effect-system foundations.
+
+I would particularly like to contribute to multiplayer integration, connection recovery, viewer-triggered effects and testing.
+
+These are proposed improvements, not claims that the features have already been implemented.

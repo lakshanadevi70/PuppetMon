@@ -1,0 +1,17 @@
+January Project Progress & Ideas — SiddheshCodes4554
+
+1. Implemented so far (merged)
+- Monorepo setup with npm workspaces connecting apps/web (React + TypeScript + Vite), apps/server (Fastify + Redis + WebSocket room server with health probes), packages/effects (Zod-validated YAML effect packs), and packages/sameboy + packages/sameboy-wasm (SameBoy v1.0.5 compiled to WebAssembly via Emscripten).
+- Browser emulation pipeline in apps/web: local ROM loading, keyboard controls, IndexedDB battery/save-state persistence, YAML effect pack loading matched by ROM SHA-256 hash, and frame-boundary effect scheduling.
+- Community documentation & proposals: Game Boy architecture breakdowns under docs/gameboy/ and game-specific crowd-control effect proposals under roms/sameboy/ (e.g., Q*bert effects).
+
+2. In progress / proposed (not merged yet)
+- Real-time viewer interaction backend (open issue #185: "Back to business!"): proposing chat:send, poll:create, poll:vote, and allowlisted action:request events with room-membership checks plus atomic Redis rate limiting and cooldowns.
+- Host/viewer lobby UI, live chat, crowd-voting interface, and WebRTC audio/video streaming with WebSocket signaling are still ahead of us.
+
+3. Suggested January priorities
+- Land and integration-test the WebSocket room protocol from issue #185 first: clear event contracts and Redis-backed cooldowns will unblock all frontend lobby and voting work.
+- Add an automated effect-pack validator CLI/check in CI: validating YAML manifests under packages/effects before merge keeps contributor-submitted effects safe and prevents broken ROM hashes from slipping in.
+- Build a minimal host/viewer smoke test flow (room create -> join -> mock action:request -> cooldown enforced): gives everyone a repeatable way to verify changes locally without manual setup guesswork.
+- Add a lightweight Web client status indicator for emulator/room state (ROM loaded, WebSocket connected, active cooldown timer): improves UX for both streamers and viewers once live rooms go active.
+- Expand contributor docs with concise local run commands in README.md once apps/web and apps/server scripts stabilize, so new January contributors can onboard quickly.

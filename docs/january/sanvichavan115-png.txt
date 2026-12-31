@@ -1,0 +1,46 @@
+PuppetMon - January Project Progress and Suggestions
+
+GitHub Username: sanvichavan115-png
+
+1. IMPLEMENTED SO FAR
+
+I went through the repository and have understood that PuppetMon is an interactive game-streaming project that aims to allow viewers to influence gameplay while the
+streamer is playing the game.
+
+The following features have been implemented so far:
+
+- Browser-based Game Boy emulation using SameBoy.
+- Room creation, joining and leaving through unique room codes.
+- Redis-based room management and automatic expiry of inactive rooms.
+- Server health and readiness checks.
+- An effect scheduler that manages pending effects, active
+  effects and cooldown periods.
+
+Relevant references:
+https://github.com/opencodeiiita/PuppetMon/pull/178
+https://github.com/opencodeiiita/PuppetMon/blob/main/packages/effects/src/scheduler.ts
+
+
+2. JANUARY SUGGESTIONS
+
+A. Emergency Pause Button
+
+I suggest adding an emergency pause button that allows streamers to temporarily disable future viewer effects from viewers without interrupting the actual gameplay. This would be
+particularly useful during difficult battles or important stages where unexpected interruptions could affect progress.
+
+
+B. Visual Effect Queue
+
+Although PuppetMon already has an effect scheduling mechanism, I suggest adding a visual queue that displays the upcoming effects that viewers have used on the screen, their execution order and also waiting times. This would
+help viewers understand when their requested effects will be activated and reduce confusion caused by repeated requests.
+
+
+C. Individual Effect Cancellation
+
+I suggest also allowing streamers to manually cancel a specific ongoing or upcoming effect, without affecting other active
+effects or restarting the game. This would give streamers greater control over unexpected gameplay disruptions while maintaining viewer participation.
+
+
+3. EXPECTED IMPACT
+
+I feel that these improvements would create a good balance between viewer engagement and streamer control, and will also make the gameplay more enjoyable, transparent and manageable for both the parties.

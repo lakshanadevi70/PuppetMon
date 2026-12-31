@@ -10,11 +10,23 @@ export interface ServerConfig {
   redisRequired: boolean;
   redisConnectTimeoutMs: number;
   roomTtlSeconds: number;
+  maxWsPayloadBytes?: number;
+  maxChatMessageLength?: number;
+  maxPollQuestionLength?: number;
+  maxPollOptionLength?: number;
+  actionRateLimitMax?: number;
+  actionRateLimitWindowSeconds?: number;
 }
 
 const DEFAULT_PORT = 3001;
 const DEFAULT_REDIS_CONNECT_TIMEOUT_MS = 5000;
 const DEFAULT_ROOM_TTL_SECONDS = 7200;
+export const DEFAULT_MAX_WS_PAYLOAD_BYTES = 8192;
+export const DEFAULT_MAX_CHAT_MESSAGE_LENGTH = 500;
+export const DEFAULT_MAX_POLL_QUESTION_LENGTH = 200;
+export const DEFAULT_MAX_POLL_OPTION_LENGTH = 100;
+export const DEFAULT_ACTION_RATE_LIMIT_MAX = 5;
+export const DEFAULT_ACTION_RATE_LIMIT_WINDOW_SECONDS = 60;
 
 function parsePositiveInt(
   rawValue: string | undefined,
@@ -94,6 +106,36 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       env.ROOM_TTL_SECONDS,
       DEFAULT_ROOM_TTL_SECONDS,
       "ROOM_TTL_SECONDS",
+    ),
+    maxWsPayloadBytes: parsePositiveInt(
+      env.MAX_WS_PAYLOAD_BYTES,
+      DEFAULT_MAX_WS_PAYLOAD_BYTES,
+      "MAX_WS_PAYLOAD_BYTES",
+    ),
+    maxChatMessageLength: parsePositiveInt(
+      env.MAX_CHAT_MESSAGE_LENGTH,
+      DEFAULT_MAX_CHAT_MESSAGE_LENGTH,
+      "MAX_CHAT_MESSAGE_LENGTH",
+    ),
+    maxPollQuestionLength: parsePositiveInt(
+      env.MAX_POLL_QUESTION_LENGTH,
+      DEFAULT_MAX_POLL_QUESTION_LENGTH,
+      "MAX_POLL_QUESTION_LENGTH",
+    ),
+    maxPollOptionLength: parsePositiveInt(
+      env.MAX_POLL_OPTION_LENGTH,
+      DEFAULT_MAX_POLL_OPTION_LENGTH,
+      "MAX_POLL_OPTION_LENGTH",
+    ),
+    actionRateLimitMax: parsePositiveInt(
+      env.ACTION_RATE_LIMIT_MAX,
+      DEFAULT_ACTION_RATE_LIMIT_MAX,
+      "ACTION_RATE_LIMIT_MAX",
+    ),
+    actionRateLimitWindowSeconds: parsePositiveInt(
+      env.ACTION_RATE_LIMIT_WINDOW_SECONDS,
+      DEFAULT_ACTION_RATE_LIMIT_WINDOW_SECONDS,
+      "ACTION_RATE_LIMIT_WINDOW_SECONDS",
     ),
   };
 }

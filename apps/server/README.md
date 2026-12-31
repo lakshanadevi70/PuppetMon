@@ -60,4 +60,4 @@ By default, `npm --workspace @puppet-mon/server run test` runs against an in-pro
 - `GET /rooms/:code` — Fetch current room state (`hostId`, `members`, `expiresInSeconds`)
 - `POST /rooms/:code/join` — Body: `{ "userId": "..." }` → `200 OK` or `404 ROOM_NOT_FOUND`
 - `POST /rooms/:code/leave` — Body: `{ "userId": "..." }` → removes viewer or closes room if host leaves
-- `WS /ws` — JSON events: `create_room`, `join_room`, `leave_room`
+- `WS /ws` — JSON events: `create_room`, `join_room`, `leave_room`, `chat:send`, `poll:create`, `poll:vote`, `action:request`

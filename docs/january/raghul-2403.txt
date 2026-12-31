@@ -1,0 +1,28 @@
+PuppetMon in January | raghul-2403
+
+What works today
+
+The browser can load a local cartridge and keep battery saves and save
+states in IndexedDB, keyed by the ROM hash (apps/web/src/saveStorage.ts).
+The Random Blocks browser test loads a sample cartridge, activates the
+effect and checks the piece that appears on the canvas
+(apps/web/random-blocks.spec.mjs).
+
+Rooms have a separate lifecycle. The Fastify server lets clients create,
+join and leave rooms over HTTP or WebSocket. Redis expires inactive rooms
+(apps/server/README.md and apps/server/src/roomService.ts).
+
+What I would try in January
+
+1. Connect one viewer action to the host's game. Start with Random Blocks
+   and let the host opt in. Send only the registered effect ID so the host
+   can check the loaded pack and game state before applying it.
+
+2. Give each request an ID and show the viewer whether the host applied
+   or declined it. If the connection drops after a piece appears, retrying
+   the same request should return the result without spawning another piece.
+
+3. Extend the sample cartridge test with a second browser tab as the viewer.
+   Disconnect it after sending a request, reconnect and retry with the same
+   ID. Check that the host sees one piece and the viewer gets one result.
+   This would test the full interaction without requiring a commercial ROM.

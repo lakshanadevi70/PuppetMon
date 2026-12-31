@@ -207,6 +207,35 @@ export class FakeRedisServer {
         return this.handleSet(args.slice(1));
       case "HSET":
         return this.handleHSet(args.slice(1));
+      case "HSETNX":
+        return this.handleHSetNX(args.slice(1));
+      case "INCR":
+        return this.handleIncr(args[1]);
+      case "PEXPIRE": {
+        const entry = this.getEntry(args[1]);
+        if (!entry) {
+          return encodeInteger(0);
+        }
+        const ms = Number(args[2]);
+        if (ms <= 0) {
+          this.store.delete(args[1]);
+        } else {
+          entry.expiresAtMs = Date.now() + ms;
+        }
+        return encodeInteger(1);
+      }
+      case "PTTL": {
+        const entry = this.getEntry(args[1]);
+        if (!entry) {
+          return encodeInteger(-2);
+        }
+        if (entry.expiresAtMs === null) {
+          return encodeInteger(-1);
+        }
+        return encodeInteger(Math.max(0, entry.expiresAtMs - Date.now()));
+      }
+      case "EVAL":
+        return this.handleEval(args.slice(1));
       case "HGET": {
         const entry = this.getEntry(args[1]);
         if (!entry || entry.type !== "hash") {
@@ -337,5 +366,96 @@ export class FakeRedisServer {
       map.set(field, val);
     }
     return encodeInteger(added);
+  }
+
+  private handleHSetNX(args: string[]): Buffer {
+    const [key, field, value = ""] = args;
+    let entry = this.getEntry(key);
+    if (!entry) {
+      entry = { type: "hash", value: new Map<string, string>(), expiresAtMs: null };
+      this.store.set(key, entry);
+    }
+    if (entry.type !== "hash") {
+      return encodeError("WRONGTYPE Operation against a key holding the wrong kind of value");
+    }
+    const map = entry.value as Map<string, string>;
+    if (map.has(field)) {
+      return encodeInteger(0);
+    }
+    map.set(field, value);
+    return encodeInteger(1);
+  }
+
+  private handleIncr(key: string): Buffer {
+    const entry = this.getEntry(key);
+    if (!entry) {
+      this.store.set(key, { type: "string", value: "1", expiresAtMs: null });
+      return encodeInteger(1);
+    }
+    if (entry.type !== "string") {
+      return encodeError("WRONGTYPE Operation against a key holding the wrong kind of value");
+    }
+    const current = Number(entry.value);
+    if (!Number.isInteger(current)) {
+      return encodeError("ERR value is not an integer or out of range");
+    }
+    const next = current + 1;
+    entry.value = String(next);
+    return encodeInteger(next);
+  }
+
+  private handleEval(args: string[]): Buffer {
+    const [_script, numKeysRaw, ...rest] = args;
+    const numKeys = Number(numKeysRaw);
+    if (!Number.isInteger(numKeys) || numKeys < 2) {
+      return encodeError("ERR EVAL requires at least 2 keys for action guard");
+    }
+    const cooldownKey = rest[0];
+    const rateKey = rest[1];
+    const scriptArgs = rest.slice(numKeys);
+    const cooldownMs = Number(scriptArgs[0] ?? "0");
+    const rateLimitMax = Number(scriptArgs[1] ?? "0");
+    const rateLimitWindowMs = Number(scriptArgs[2] ?? "0");
+
+    const cooldownEntry = this.getEntry(cooldownKey);
+    if (cooldownEntry && cooldownEntry.expiresAtMs !== null) {
+      const pttl = cooldownEntry.expiresAtMs - Date.now();
+      if (pttl > 0) {
+        return encodeArray(["COOLDOWN", String(pttl)]);
+      }
+    }
+
+    const rateEntry = this.getEntry(rateKey);
+    const currentCount =
+      rateEntry && rateEntry.type === "string" ? Number(rateEntry.value) : 0;
+    if (currentCount >= rateLimitMax) {
+      const pttl =
+        rateEntry && rateEntry.expiresAtMs !== null
+          ? Math.max(1, rateEntry.expiresAtMs - Date.now())
+          : rateLimitWindowMs;
+      return encodeArray(["RATE_LIMITED", String(pttl)]);
+    }
+
+    const nextCount = currentCount + 1;
+    if (!rateEntry) {
+      this.store.set(rateKey, {
+        type: "string",
+        value: String(nextCount),
+        expiresAtMs: Date.now() + rateLimitWindowMs,
+      });
+    } else {
+      rateEntry.value = String(nextCount);
+    }
+
+    if (cooldownMs > 0) {
+      this.store.set(cooldownKey, {
+        type: "string",
+        value: "1",
+        expiresAtMs: Date.now() + cooldownMs,
+      });
+    }
+
+    const remaining = Math.max(0, rateLimitMax - nextCount);
+    return encodeArray(["OK", String(remaining), String(cooldownMs)]);
   }
 }

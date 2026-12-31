@@ -1,0 +1,54 @@
+PuppetMon — January Project Progress & Ideas Note (gkm563)
+==============================================================
+
+1. Implemented so far (merged on main)
+--------------------------------------
+- Monorepo & WASM Core (`package.json`, `packages/sameboy-wasm`):
+  npm workspaces layout connecting `apps/web`, `apps/server`,
+  `packages/sameboy-wasm`, and `packages/effects`, with SameBoy v1.0.5 C core
+  bindings (`wrapper.c`, `index.d.ts`) built for browser WASM execution.
+- Local Web Client & Save Persistence (`apps/web/src/main.tsx`, `GameScreen.tsx`, `saveStorage.ts`):
+  In-browser ROM loading via `RomPicker`, SHA-256 ROM hashing, canvas rendering,
+  keyboard input handling, and IndexedDB persistence for battery saves and save states.
+- Validated Effect System & Scheduler (`packages/effects/src/`, `apps/web/src/webEffectRuntime.ts`):
+  Zod-based YAML manifest validation (`schema.ts`), allowlist/registry helpers
+  (`allowlist.ts`, `registry.ts`), frame-boundary effect scheduling (`scheduler.ts`, PR #170),
+  sample YAML packs (`packs/tetris-sample.yaml`, `packs/summit-demo.yaml`), and unit tests.
+- Room & Signaling Server Foundation (`apps/server/src/app.ts`, `roomService.ts`, `redis.ts`):
+  Merged in PR #178 — Fastify server with Redis health probes and REST/WebSocket
+  room lifecycle (`create_room`, `join_room`, `leave_room`) plus room membership tracking.
+- Community Docs & Proposals (`docs/gameboy/`, `roms/`):
+  Contributor Game Boy / SameBoy architecture breakdowns (#54) and game-specific
+  stream effect text proposals across `roms/sameboy/`, `roms/mgba/`, and `roms/joyboy/`.
+
+2. Proposed or Not Yet Implemented (clearly not on main yet)
+------------------------------------------------------------
+- Viewer Chat, Polls & Guarded Crowd Actions (Open Issue #185 — Proposed):
+  Server WebSocket/Redis handlers for `chat:send`, `poll:create`, `poll:vote`, and
+  allowlisted `action:request` events with membership checks, payload validation,
+  rate limits, and cooldowns are proposed in #185 and not merged yet.
+- Frontend Room Lobby & Multiplayer Wiring (`apps/web`):
+  `apps/web` currently operates strictly in single-player local ROM mode (`RomPicker`);
+  UI for creating/joining rooms, viewing connected members, sending chat/poll votes,
+  and dispatching crowd effects over WebSocket is not implemented yet.
+- Live WebRTC Video/Audio Streaming (Planned in README):
+  WebRTC peer media transport and signaling handlers between host and viewers are
+  planned architecture goals and do not exist in `apps/web` or `apps/server` yet.
+- Broad Game Effect Packs:
+  Many ideas live as text proposals in `roms/sameboy/`, while only sample YAML packs
+  exist in `packages/effects/packs/` so far.
+
+3. Suggested January Priorities
+-------------------------------
+1) Land Room Chat, Polls & Rate-Limited Crowd Actions (#185):
+   Completing Redis-backed cooldowns and server validation ensures viewers can safely
+   request only allowlisted effects before wiring up any public room UI.
+2) Connect `apps/web` to `apps/server` Rooms (Host/Viewer Flow):
+   Add a lightweight room panel beside `GameScreen.tsx` so hosts can create a 6-char
+   room code and viewers can join, chat, vote on polls, and trigger approved actions.
+3) End-to-End Frame-Boundary Effect Dispatch Tests:
+   Add integration tests covering an incoming server crowd-action event passing through
+   `allowlist.ts` and firing safely at a frame boundary in `webEffectRuntime.ts`.
+4) Convert Top `roms/` Text Proposals into Validated YAML Packs:
+   Turn active proposals (such as Pokémon Blue / Tetris / Zelda DX) into schema-valid
+   packs under `packages/effects/packs/` with matching SHA-256 checks and tests.

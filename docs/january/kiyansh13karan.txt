@@ -1,0 +1,114 @@
+PuppetMon — January Progress & Suggestions Note
+Contributor: @kiyansh13karan
+Issue: #186 (Beginning of January!)
+
+============================================================
+1. IMPLEMENTED SO FAR (MERGED ON MAIN)
+============================================================
+
+- Monorepo & Workspace Setup (package.json, README.md):
+  npm workspaces configured for apps/web, apps/server, packages/sameboy-wasm,
+  and packages/effects (Node.js >= 22.12.0, TypeScript, Vite, React 19, oxlint).
+
+- SameBoy WebAssembly Core & Browser Emulator
+  (packages/sameboy pinned at ea667ad, packages/sameboy-wasm/wrapper.c,
+  packages/sameboy-wasm/index.d.ts, docs/wasm-development.md):
+  * PR #112 (Issue #90) & PR #117 (Issue #111 / #116): Local .gb/.gbc ROM
+    loader with header/checksum validation, RGBA framebuffer rendering on HTML5
+    Canvas, and keyboard input mapping.
+  * PR #123 (Issue #122): Play/Pause/Reset controls, accumulator-based
+    SameBoy frame timing loop, and DMG/CGB model detection & override in
+    apps/web/src/GameScreen.tsx.
+  * PR #136 (Issue #133): IndexedDB persistence for cartridge battery RAM
+    and SameBoy save states in apps/web/src/saveStorage.ts.
+
+- Guarded Effect System & Scheduler (packages/effects, apps/web):
+  * PR #158 (Issue #152): YAML effect pack parser/validator with strict
+    WRAM (0xC000-0xDFFF) and HRAM (0xFF80-0xFFFE) memory allowlists
+    (packages/effects/src/schema.ts, allowlist.ts, registry.ts) and local
+    ROM SHA-256 matching (apps/web/src/effectPacks.ts), plus the synthetic
+    sample pack packages/effects/packs/summit-demo.yaml.
+  * PR #170 (Issue #161): Frame-boundary EffectScheduler and guard evaluator
+    (packages/effects/src/scheduler.ts), web runtime
+    (apps/web/src/webEffectRuntime.ts), and Playwright tests
+    (apps/web/effects.spec.mjs, apps/web/random-blocks.spec.mjs) using
+    packages/effects/packs/tetris-sample.yaml for inputRemap and
+    spawnRandomPiece.
+
+- Room & Signaling Server Foundation (apps/server):
+  * PR #178 (Issue #174): Fastify HTTP + WebSocket (/ws) server with
+    /health and /ready probes, Redis connection handling, and 6-character
+    room create/join/leave lifecycle with sliding TTL and collision retry
+    (apps/server/src/app.ts, config.ts, redis.ts, roomService.ts), backed by
+    unit/integration tests using an in-process fake Redis server
+    (apps/server/test/server.test.ts, fakeRedisServer.ts).
+
+- Community Docs & Effect Proposals:
+  * Contributor roster in CONTRIBUTORS.md (Issue #1), Game Boy / SameBoy
+    hardware architecture notes in docs/gameboy/*.md (Issue #54), and
+    text-only game effect ideas in roms/sameboy/*.txt and roms/mgba/*.txt
+    (Issue #17).
+
+============================================================
+2. IN-PROGRESS / PROPOSED WORK (NOT YET MERGED)
+============================================================
+
+- Room Chat, Polls & Protected Crowd Actions (Issue #185, open PR #193):
+  Adding chat:send, poll:create, poll:vote, and allowlisted action:request
+  events with room-membership checks and atomic Redis rate limits/cooldowns
+  is currently open for review and not merged into main yet.
+
+- Restricted SameBoy Memory Read/Write Bridge
+  (apps/web/src/webEffectRuntime.ts, packages/sameboy-wasm/wrapper.c):
+  packages/effects/src/schema.ts and packs/summit-demo.yaml already define
+  memory guards (memEquals, memNotEquals, memRange) and memory operations
+  (write8, add8, bit8, freeze8), but WebEffectRuntime.readByte() currently
+  returns undefined and only inputRemap and spawnRandomPiece are supported.
+
+- Frontend-to-Server Integration & WebRTC Streaming (README.md, apps/web):
+  Room creation/joining UI, WebSocket client integration, WebRTC live
+  video/audio streaming with signaling over /ws, and browser APU audio
+  output are planned in README.md and not yet implemented.
+
+- Infrastructure & CI Tooling (README.md, package.json):
+  Docker Compose setup and GitHub Actions automated test/lint workflows are
+  listed as planned stack goals and are not present in the repo yet.
+
+============================================================
+3. JANUARY SUGGESTIONS
+============================================================
+
+1) Expose an allowlisted WRAM/HRAM C API in packages/sameboy-wasm/wrapper.c
+   and wire it into apps/web/src/webEffectRuntime.ts.
+   Reason: Unlocks memEquals/memNotEquals/memRange guards and write8/add8/
+   bit8/freeze8 operations already validated by packages/effects, moving
+   packs like summit-demo.yaml from schema-only to runnable in-browser
+   effects while keeping ROM/MMIO/OAM memory protected.
+
+2) Build the frontend room lobby & WebSocket client in apps/web to connect
+   with apps/server (and Issue #185 once merged).
+   Reason: Currently apps/web runs standalone with local ROMs while
+   apps/server manages rooms/events independently; wiring a Host/Viewer
+   room UI with live chat, polls, and allowlisted effect triggers turns the
+   two halves into a working multiplayer loop.
+
+3) Harden WebSocket disconnect & frame-loop edge cases in existing code.
+   Reason: In apps/server/src/app.ts, ws.on("close") cleans up in-memory
+   socket maps without updating Redis membership or notifying room peers,
+   and join_room broadcasts raw message.userId instead of trimmed userId;
+   in apps/web/src/GameScreen.tsx, draw() exits silently if _sb_frame()
+   returns 0 without surfacing an error. Fixing these early avoids flaky
+   room state once live sessions begin.
+
+4) Add WebRTC video/audio signaling over /ws and wire SameBoy APU audio.
+   Reason: Viewers need to see and hear the host's run in real time to
+   time crowd actions; SameBoy's apu.c is already compiled into the Wasm
+   module, so exposing an audio sample buffer alongside a WebRTC peer
+   connection completes the streaming experience.
+
+5) Add GitHub Actions CI, Docker Compose (app + Redis), and root workspace
+   scripts in package.json.
+   Reason: Right now each workspace manages its own scripts and there is
+   no .github/workflows pipeline; a root test/typecheck/lint workflow plus
+   a one-command Docker Compose Redis setup will catch regressions on PRs
+   and make onboarding much faster for January contributors.

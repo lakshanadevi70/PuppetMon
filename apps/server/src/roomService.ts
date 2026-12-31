@@ -63,6 +63,16 @@ export class MemberNotFoundError extends RoomServiceError {
   }
 }
 
+export class NotRoomMemberError extends RoomServiceError {
+  constructor(roomCode: string, userId: string) {
+    super(
+      `User "${userId}" is not a member of room "${roomCode}"`,
+      403,
+      "NOT_ROOM_MEMBER",
+    );
+  }
+}
+
 export class RoomCodeCollisionError extends RoomServiceError {
   constructor(attempts: number) {
     super(
@@ -220,6 +230,28 @@ export class RoomService {
     }
 
     throw new RoomCodeCollisionError(this.maxCodeAttempts);
+  }
+
+  /** Verifies that `userId` is a current member of the active room in Redis. */
+  async assertMember(
+    rawCode: string,
+    rawUserId: string,
+  ): Promise<{ code: string; userId: string; role: RoomRole }> {
+    const code = normalizeRoomCode(rawCode);
+    const userId = validateUserId(rawUserId, "userId");
+
+    const hash = await this.redis.hGetAll(roomKey(code));
+    if (Object.keys(hash).length === 0 || !hash.hostId) {
+      throw new RoomNotFoundError(code);
+    }
+
+    const roleValue = hash[memberField(userId)];
+    if (!roleValue) {
+      throw new NotRoomMemberError(code, userId);
+    }
+
+    const role: RoomRole = roleValue === "host" ? "host" : "viewer";
+    return { code, userId, role };
   }
 
   /** Fetches the current state of an active room by its 6-character code. */

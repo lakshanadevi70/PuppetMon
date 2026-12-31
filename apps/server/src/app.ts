@@ -1,6 +1,13 @@
 import Fastify, { type FastifyInstance } from "fastify";
 import { WebSocket, WebSocketServer } from "ws";
-import type { ServerConfig } from "./config.ts";
+import {
+  loadDefaultActionRegistry,
+  type ActionRegistry,
+} from "./actionRegistry.ts";
+import {
+  DEFAULT_MAX_WS_PAYLOAD_BYTES,
+  type ServerConfig,
+} from "./config.ts";
 import {
   checkRedisReady,
   createRedisConnection,
@@ -8,8 +15,14 @@ import {
   type RedisConnectionHandle,
 } from "./redis.ts";
 import {
+  ActionThrottleError,
+  RoomInteractionService,
+} from "./roomInteractionService.ts";
+import {
+  NotRoomMemberError,
   RoomService,
   RoomServiceError,
+  RoomValidationError,
   type RoomState,
 } from "./roomService.ts";
 
@@ -18,6 +31,8 @@ export interface BuildAppOptions {
   redis: RedisClient | null;
   getLastRedisError?: () => string | null;
   roomService?: RoomService;
+  actionRegistry?: ActionRegistry;
+  roomInteractionService?: RoomInteractionService;
   logger?: boolean;
 }
 
@@ -36,7 +51,38 @@ interface CodeParams {
 type WsIncomingMessage =
   | { type: "create_room"; hostId?: unknown }
   | { type: "join_room"; code?: unknown; userId?: unknown }
-  | { type: "leave_room"; code?: unknown; userId?: unknown };
+  | { type: "leave_room"; code?: unknown; userId?: unknown }
+  | {
+      type: "chat:send";
+      code?: unknown;
+      roomCode?: unknown;
+      userId?: unknown;
+      message?: unknown;
+      text?: unknown;
+    }
+  | {
+      type: "poll:create";
+      code?: unknown;
+      roomCode?: unknown;
+      userId?: unknown;
+      question?: unknown;
+      options?: unknown;
+    }
+  | {
+      type: "poll:vote";
+      code?: unknown;
+      roomCode?: unknown;
+      userId?: unknown;
+      pollId?: unknown;
+      optionIndex?: unknown;
+    }
+  | ({
+      type: "action:request";
+      code?: unknown;
+      roomCode?: unknown;
+      userId?: unknown;
+      actionId?: unknown;
+    } & Record<string, unknown>);
 
 function sendWsJson(socket: WebSocket, payload: unknown): void {
   if (socket.readyState === WebSocket.OPEN) {
@@ -47,7 +93,7 @@ function sendWsJson(socket: WebSocket, payload: unknown): void {
 function broadcastToRoom(
   roomSockets: Map<string, Set<WebSocket>>,
   code: string,
-  sender: WebSocket,
+  sender: WebSocket | null,
   payload: unknown,
 ): void {
   const sockets = roomSockets.get(code);
@@ -64,8 +110,10 @@ function broadcastToRoom(
 function addSocketToRoom(
   roomSockets: Map<string, Set<WebSocket>>,
   socketRooms: Map<WebSocket, Set<string>>,
+  socketMembers: Map<WebSocket, Map<string, string>>,
   socket: WebSocket,
   code: string,
+  userId: string,
 ): void {
   let members = roomSockets.get(code);
   if (!members) {
@@ -80,11 +128,19 @@ function addSocketToRoom(
     socketRooms.set(socket, joined);
   }
   joined.add(code);
+
+  let identities = socketMembers.get(socket);
+  if (!identities) {
+    identities = new Map();
+    socketMembers.set(socket, identities);
+  }
+  identities.set(code, userId);
 }
 
 function removeSocketFromRoom(
   roomSockets: Map<string, Set<WebSocket>>,
   socketRooms: Map<WebSocket, Set<string>>,
+  socketMembers: Map<WebSocket, Map<string, string>>,
   socket: WebSocket,
   code: string,
 ): void {
@@ -96,13 +152,71 @@ function removeSocketFromRoom(
     }
   }
   socketRooms.get(socket)?.delete(code);
+  socketMembers.get(socket)?.delete(code);
+}
+
+function clearClosedRoomSockets(
+  roomSockets: Map<string, Set<WebSocket>>,
+  socketRooms: Map<WebSocket, Set<string>>,
+  socketMembers: Map<WebSocket, Map<string, string>>,
+  code: string,
+): void {
+  const sockets = roomSockets.get(code);
+  if (sockets) {
+    for (const client of sockets) {
+      socketRooms.get(client)?.delete(code);
+      socketMembers.get(client)?.delete(code);
+    }
+  }
+  roomSockets.delete(code);
+}
+
+function resolveSocketMember(
+  socketMembers: Map<WebSocket, Map<string, string>>,
+  socket: WebSocket,
+  rawCode: unknown,
+  rawUserId: unknown,
+): { code: string; userId: string } {
+  if (typeof rawCode !== "string" || rawCode.trim() === "") {
+    throw new RoomValidationError("Room code must be a 6-character string");
+  }
+  const normalizedCode = rawCode.trim().toUpperCase();
+  const boundUserId = socketMembers.get(socket)?.get(normalizedCode);
+
+  if (!boundUserId) {
+    const label =
+      typeof rawUserId === "string" && rawUserId.trim()
+        ? rawUserId.trim()
+        : "unknown";
+    throw new NotRoomMemberError(normalizedCode, label);
+  }
+
+  if (rawUserId !== undefined) {
+    if (typeof rawUserId !== "string" || rawUserId.trim() === "") {
+      throw new RoomValidationError("userId must be a non-empty string");
+    }
+    if (rawUserId.trim() !== boundUserId) {
+      throw new NotRoomMemberError(normalizedCode, rawUserId.trim());
+    }
+  }
+
+  return { code: normalizedCode, userId: boundUserId };
 }
 
 function toErrorPayload(err: unknown): {
   statusCode: number;
   code: string;
   error: string;
+  retryAfterMs?: number;
 } {
+  if (err instanceof ActionThrottleError) {
+    return {
+      statusCode: err.statusCode,
+      code: err.code,
+      error: err.message,
+      retryAfterMs: err.retryAfterMs,
+    };
+  }
   if (err instanceof RoomServiceError) {
     return {
       statusCode: err.statusCode,
@@ -134,6 +248,24 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
       ? new RoomService(redis, { ttlSeconds: config.roomTtlSeconds })
       : null);
 
+  const actionRegistry = options.actionRegistry ?? loadDefaultActionRegistry();
+
+  const roomInteractionService =
+    options.roomInteractionService ??
+    (redis && roomService
+      ? new RoomInteractionService(redis, roomService, actionRegistry, {
+          roomTtlSeconds: config.roomTtlSeconds,
+          maxChatMessageLength: config.maxChatMessageLength,
+          maxPollQuestionLength: config.maxPollQuestionLength,
+          maxPollOptionLength: config.maxPollOptionLength,
+          actionRateLimitMax: config.actionRateLimitMax,
+          actionRateLimitWindowSeconds: config.actionRateLimitWindowSeconds,
+        })
+      : null);
+
+  const maxWsPayloadBytes =
+    config.maxWsPayloadBytes ?? DEFAULT_MAX_WS_PAYLOAD_BYTES;
+
   async function requireRoomService(): Promise<RoomService> {
     if (!roomService) {
       throw new RoomServiceError(
@@ -151,6 +283,18 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
       );
     }
     return roomService;
+  }
+
+  async function requireInteractionService(): Promise<RoomInteractionService> {
+    await requireRoomService();
+    if (!roomInteractionService) {
+      throw new RoomServiceError(
+        "Redis is unavailable",
+        503,
+        "REDIS_UNAVAILABLE",
+      );
+    }
+    return roomInteractionService;
   }
 
   app.get("/health", async () => {
@@ -229,6 +373,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
   const wss = new WebSocketServer({ noServer: true });
   const roomSockets = new Map<string, Set<WebSocket>>();
   const socketRooms = new Map<WebSocket, Set<string>>();
+  const socketMembers = new Map<WebSocket, Map<string, string>>();
 
   app.server.on("upgrade", (request, socket, head) => {
     const pathname = new URL(request.url ?? "/", "http://localhost").pathname;
@@ -242,11 +387,37 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
     });
   });
 
+  function getRawByteLength(data: unknown): number {
+    if (Buffer.isBuffer(data)) {
+      return data.byteLength;
+    }
+    if (Array.isArray(data)) {
+      return data.reduce(
+        (sum, chunk) => sum + (Buffer.isBuffer(chunk) ? chunk.byteLength : 0),
+        0,
+      );
+    }
+    if (data instanceof ArrayBuffer) {
+      return data.byteLength;
+    }
+    return Buffer.byteLength(String(data), "utf8");
+  }
+
   wss.on("connection", (ws: WebSocket) => {
     ws.on("message", async (rawData) => {
-      let message: WsIncomingMessage;
+      if (getRawByteLength(rawData) > maxWsPayloadBytes) {
+        sendWsJson(ws, {
+          type: "error",
+          code: "PAYLOAD_TOO_LARGE",
+          message: `WebSocket payload exceeds maximum size of ${maxWsPayloadBytes} bytes`,
+        });
+        return;
+      }
+      const rawText = rawData.toString();
+
+      let parsed: unknown;
       try {
-        message = JSON.parse(rawData.toString()) as WsIncomingMessage;
+        parsed = JSON.parse(rawText);
       } catch {
         sendWsJson(ws, {
           type: "error",
@@ -256,6 +427,17 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
         return;
       }
 
+      if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) {
+        sendWsJson(ws, {
+          type: "error",
+          code: "INVALID_INPUT",
+          message: "WebSocket payload must be a JSON object",
+        });
+        return;
+      }
+
+      const message = parsed as WsIncomingMessage;
+
       try {
         const service = await requireRoomService();
 
@@ -263,7 +445,14 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
           const room: RoomState = await service.createRoom(
             message.hostId as string,
           );
-          addSocketToRoom(roomSockets, socketRooms, ws, room.code);
+          addSocketToRoom(
+            roomSockets,
+            socketRooms,
+            socketMembers,
+            ws,
+            room.code,
+            room.hostId,
+          );
           sendWsJson(ws, { type: "room_created", room });
           return;
         }
@@ -273,12 +462,20 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
             message.code as string,
             message.userId as string,
           );
-          addSocketToRoom(roomSockets, socketRooms, ws, room.code);
+          const joinedUserId = String(message.userId).trim();
+          addSocketToRoom(
+            roomSockets,
+            socketRooms,
+            socketMembers,
+            ws,
+            room.code,
+            joinedUserId,
+          );
           sendWsJson(ws, { type: "room_joined", room });
           broadcastToRoom(roomSockets, room.code, ws, {
             type: "member_joined",
             code: room.code,
-            userId: message.userId,
+            userId: joinedUserId,
             room,
           });
           return;
@@ -289,7 +486,13 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
             message.code as string,
             message.userId as string,
           );
-          removeSocketFromRoom(roomSockets, socketRooms, ws, result.code);
+          removeSocketFromRoom(
+            roomSockets,
+            socketRooms,
+            socketMembers,
+            ws,
+            result.code,
+          );
           sendWsJson(ws, {
             type: "room_left",
             code: result.code,
@@ -302,7 +505,12 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
               type: "room_closed",
               code: result.code,
             });
-            roomSockets.delete(result.code);
+            clearClosedRoomSockets(
+              roomSockets,
+              socketRooms,
+              socketMembers,
+              result.code,
+            );
           } else {
             broadcastToRoom(roomSockets, result.code, ws, {
               type: "member_left",
@@ -311,6 +519,102 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
               room: result.room,
             });
           }
+          return;
+        }
+
+        if (message.type === "chat:send") {
+          const interactions = await requireInteractionService();
+          const { code, userId } = resolveSocketMember(
+            socketMembers,
+            ws,
+            message.code ?? message.roomCode,
+            message.userId,
+          );
+          const chatMessage = await interactions.sendChat(
+            code,
+            userId,
+            message.message ?? message.text,
+          );
+          broadcastToRoom(roomSockets, code, null, {
+            type: "chat:message",
+            code,
+            message: chatMessage,
+          });
+          return;
+        }
+
+        if (message.type === "poll:create") {
+          const interactions = await requireInteractionService();
+          const { code, userId } = resolveSocketMember(
+            socketMembers,
+            ws,
+            message.code ?? message.roomCode,
+            message.userId,
+          );
+          const poll = await interactions.createPoll(
+            code,
+            userId,
+            message.question,
+            message.options,
+          );
+          broadcastToRoom(roomSockets, code, null, {
+            type: "poll:created",
+            code,
+            poll,
+          });
+          return;
+        }
+
+        if (message.type === "poll:vote") {
+          const interactions = await requireInteractionService();
+          const { code, userId } = resolveSocketMember(
+            socketMembers,
+            ws,
+            message.code ?? message.roomCode,
+            message.userId,
+          );
+          const result = await interactions.votePoll(
+            code,
+            userId,
+            message.pollId,
+            message.optionIndex,
+          );
+          broadcastToRoom(roomSockets, code, null, {
+            type: "poll:updated",
+            code,
+            poll: result.poll,
+            vote: result.vote,
+          });
+          return;
+        }
+
+        if (message.type === "action:request") {
+          const interactions = await requireInteractionService();
+          const rawRoomCode =
+            "roomCode" in message && message.roomCode !== undefined
+              ? message.roomCode
+              : message.code;
+          const { code, userId } = resolveSocketMember(
+            socketMembers,
+            ws,
+            rawRoomCode,
+            message.userId,
+          );
+          const accepted = await interactions.requestAction(
+            code,
+            userId,
+            message,
+          );
+          broadcastToRoom(roomSockets, code, null, {
+            type: "action:accepted",
+            code,
+            requestId: accepted.requestId,
+            userId: accepted.userId,
+            action: accepted.action,
+            cooldownMs: accepted.cooldownMs,
+            rateLimit: accepted.rateLimit,
+            createdAt: accepted.createdAt,
+          });
           return;
         }
 
@@ -325,6 +629,9 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
           type: "error",
           code: payload.code,
           message: payload.error,
+          ...(payload.retryAfterMs !== undefined
+            ? { retryAfterMs: payload.retryAfterMs }
+            : {}),
         });
       }
     });
@@ -341,6 +648,7 @@ export function buildApp(options: BuildAppOptions): FastifyInstance {
         }
       }
       socketRooms.delete(ws);
+      socketMembers.delete(ws);
     });
   });
 
@@ -398,14 +706,14 @@ export async function startServer(
       app,
       address,
       redisHandle,
-      async stop() {
+      async stop(): Promise<void> {
         await app.close();
         await redisHandle.disconnect();
       },
     };
   } catch (err) {
-    await app.close().catch(() => undefined);
-    await redisHandle.disconnect().catch(() => undefined);
+    await app.close();
+    await redisHandle.disconnect();
     throw err;
   }
 }

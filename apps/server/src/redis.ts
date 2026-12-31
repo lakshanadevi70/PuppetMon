@@ -17,12 +17,18 @@ export interface RedisClient {
   ping(): Promise<string>;
   set(key: string, value: string, options?: RedisSetOptions): Promise<string | null>;
   get(key: string): Promise<string | null>;
+  hGet(key: string, field: string): Promise<string | null>;
   hSet(key: string, values: Record<string, string>): Promise<number>;
+  hSetNX(key: string, field: string, value: string): Promise<number | boolean>;
   hGetAll(key: string): Promise<Record<string, string>>;
   hDel(key: string, field: string): Promise<number>;
   del(keys: string | string[]): Promise<number>;
   expire(key: string, seconds: number): Promise<number | boolean>;
   ttl(key: string): Promise<number>;
+  eval(
+    script: string,
+    options: { keys: string[]; arguments: string[] },
+  ): Promise<unknown>;
 }
 
 export interface RedisReadinessResult {
